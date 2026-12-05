@@ -29,6 +29,7 @@
   - Ultra-smooth panning and zooming, instant coordinate jumping, and cross-dimension viewport roaming.
   - Selection box export of high-resolution map PNGs (with customizable hotkey).
   - Integrated Seed Map supporting structure distribution, slime chunk, and biome predictions.
+  - Ore Atlas: confirmed ores from loaded chunks, with per-ore filters, scan radius and Y range; right-click any ore, structure or spot to create a waypoint there.
 
 - **📍 Waypoints & Death Points System**
   - Waypoint Sets management, category drawer filtering, custom colors, and icons.

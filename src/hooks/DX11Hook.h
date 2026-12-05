@@ -46,6 +46,7 @@
 #include "state/LanguageManager.h"
 #include "state/SeedMapIconAtlas.h"
 #include "state/SeedMapManager.h"
+#include "state/OreAtlasManager.h"
 #include "render/EntityIconManager.h"
 #include "state/MultiworldManager.h"
 #include "worldgen/BedrockBiomeValidator.h"
@@ -6552,6 +6553,57 @@ namespace DX11Hook {
         return bounds.IsValid() ? std::optional{bounds} : std::nullopt;
     }
 
+    // Right-click targets found while drawing the world map this frame: the seed-map
+    // structure icon and the confirmed ore under the cursor (the menu prefers the ore).
+    inline std::optional<ChiyanMap::WorldGen::SeedMapMarker> g_hoveredSeedMarker;
+    struct HoveredOre { int x = 0, y = 0, z = 0; OreAtlasManager::Ore ore = OreAtlasManager::Ore::Coal; };
+    inline std::optional<HoveredOre> g_hoveredOre;
+
+    // Ore Atlas: confirmed ores as squares in their ore's color, at least a dot wide; the
+    // nearest under the cursor (the highest of a column) is outlined and named.
+    inline void RenderOreAtlasMarkers(ImDrawList* drawList, float cx, float cy, int viewDim) {
+        g_hoveredOre.reset();
+        static std::vector<OreAtlasManager::Hit> hits;
+        static std::uint64_t revision = 0;
+        static int shownDimension = -1;
+        if (viewDim != shownDimension) { shownDimension = viewDim; revision = 0; }
+        OreAtlasManager::Snapshot(viewDim, revision, hits);
+        if (hits.empty()) return;
+        const ImVec2 display = ImGui::GetIO().DisplaySize;
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        const float zoom = MapRenderState::bigMapZoom;
+        const float half = std::clamp(zoom * 0.5f, 2.0f, 6.0f);
+        const float reach = std::max(6.0f, half + 2.0f);
+        const OreAtlasManager::Hit* hovered = nullptr;
+        float hoveredDistance = reach;
+        ImVec2 hoveredAt{};
+        for (const auto& hit : hits) {
+            const float sx = cx + (static_cast<float>(hit.x) + 0.5f - g_smoothPX) * zoom + MapRenderState::bigMapOffsetX;
+            const float sy = cy + (static_cast<float>(hit.z) + 0.5f - g_smoothPZ) * zoom + MapRenderState::bigMapOffsetZ;
+            if (sx < -half || sy < -half || sx > display.x + half || sy > display.y + half) continue;
+            const auto rgb = OreAtlasManager::OreColor(hit.ore);
+            drawList->AddRectFilled(ImVec2(sx - half - 1.0f, sy - half - 1.0f), ImVec2(sx + half + 1.0f, sy + half + 1.0f), IM_COL32(0, 0, 0, 200));
+            drawList->AddRectFilled(ImVec2(sx - half, sy - half), ImVec2(sx + half, sy + half), IM_COL32(rgb[0], rgb[1], rgb[2], 255));
+            const float d = std::hypot(mouse.x - sx, mouse.y - sy);
+            if (d < hoveredDistance || (hovered && d == hoveredDistance && hit.y > hovered->y)) {
+                hovered = &hit;
+                hoveredDistance = d;
+                hoveredAt = ImVec2(sx, sy);
+            }
+        }
+        if (!hovered) return;
+        g_hoveredOre = HoveredOre{hovered->x, hovered->y, hovered->z, hovered->ore};
+        drawList->AddRect(ImVec2(hoveredAt.x - half - 2.0f, hoveredAt.y - half - 2.0f),
+                          ImVec2(hoveredAt.x + half + 2.0f, hoveredAt.y + half + 2.0f), IM_COL32(255, 255, 255, 255), 0.0f, 0, 1.5f);
+        char label[128];
+        snprintf(label, sizeof(label), "%s  %d %d %d", LanguageManager::GetText(OreAtlasManager::OreTextKey(hovered->ore)),
+                 hovered->x, hovered->y, hovered->z);
+        const ImVec2 at(hoveredAt.x + half + 6.0f, hoveredAt.y - ImGui::GetTextLineHeight() * 0.5f);
+        const ImVec2 size = ImGui::CalcTextSize(label);
+        drawList->AddRectFilled(ImVec2(at.x - 3.0f, at.y - 1.0f), ImVec2(at.x + size.x + 3.0f, at.y + size.y + 1.0f), IM_COL32(0, 0, 0, 180), 3.0f);
+        drawList->AddText(at, IM_COL32(255, 255, 255, 255), label);
+    }
+
     inline void RenderSeedMapMarkers(
         ImDrawList* drawList,
         float cx,
@@ -6562,6 +6614,7 @@ namespace DX11Hook {
         float maxWorldZ,
         int viewDim
     ) {
+        g_hoveredSeedMarker.reset();
         const auto currentDimension = SeedMapManager::DimensionFromGameDimensionId(viewDim);
         const auto visibleBounds = MakeSeedMapVisibleBounds(minWorldX, minWorldZ, maxWorldX, maxWorldZ);
         g_seedMapVisibleBounds = visibleBounds;
@@ -6641,6 +6694,7 @@ namespace DX11Hook {
             if (hovered) {
                 drawList->AddRect(ImVec2(topLeft.x - 2.0f, topLeft.y - 2.0f),
                                   ImVec2(bottomRight.x + 2.0f, bottomRight.y + 2.0f), accent, 0.0f, 0, 1.0f);
+                g_hoveredSeedMarker = marker;
                 if (MapRenderState::showSeedMap && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
                     SeedMapManager::SelectMarker(marker);
                 }
@@ -7044,6 +7098,38 @@ namespace DX11Hook {
         }
     }
 
+    // Ore Atlas settings: the confirmed-ore layer, its scan range and which ores show.
+    // Checkboxes apply at once; the range applies on release, since it starts a new scan.
+    inline void RenderOreAtlasControls() {
+        static OreAtlasManager::Settings view = OreAtlasManager::GetSettings();
+        if (!ImGui::IsAnyItemActive()) view = OreAtlasManager::GetSettings();
+        bool changed = false;
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::TextColored(OreColor(234, 197, 79), "%s", LanguageManager::GetText("ORE_ATLAS_TITLE"));
+        ImGui::TextWrapped("%s", LanguageManager::GetText("ORE_ATLAS_HELP"));
+        changed |= ImGui::Checkbox(LanguageManager::GetText("ORE_ATLAS_SHOW"), &view.enabled);
+        ImGui::SliderInt(LanguageManager::GetText("ORE_ATLAS_RADIUS"), &view.radius, 16, 256, "%d");
+        changed |= ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::DragIntRange2(LanguageManager::GetText("ORE_ATLAS_Y_RANGE"), &view.minY, &view.maxY, 1.0f, -64, 320);
+        changed |= ImGui::IsItemDeactivatedAfterEdit();
+        const float column = ImGui::GetContentRegionAvail().x * 0.5f;
+        for (std::size_t i = 0; i < OreAtlasManager::kOreCount; ++i) {
+            if (i % 2) ImGui::SameLine(column);
+            const auto ore = static_cast<OreAtlasManager::Ore>(i);
+            const auto rgb = OreAtlasManager::OreColor(ore);
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(rgb[0], rgb[1], rgb[2], 255));
+            changed |= ImGui::Checkbox(LanguageManager::GetText(OreAtlasManager::OreTextKey(ore)), &view.ores[i]);
+            ImGui::PopStyleColor();
+            ImGui::PopID();
+        }
+        if (changed) {
+            OreAtlasManager::SetSettings(view);
+            LanguageManager::SaveConfig();
+        }
+    }
+
     inline void RenderSeedMapPanel() {
         if (!MapRenderState::showSeedMap) return;
 
@@ -7241,6 +7327,7 @@ namespace DX11Hook {
             ImGui::Separator();
             RenderSeedMapResults();
             RenderSeedMapDetail();
+            RenderOreAtlasControls();
         }
         ImGui::End();
         ImGui::PopStyleVar(2);
@@ -8511,6 +8598,7 @@ namespace DX11Hook {
         // entities, and waypoint overlays. The manager only returns markers
         // from pure cached worker results.
         RenderSeedMapMarkers(draw_list, cx, cy, minWx, minWz, maxWx, maxWz, viewDim);
+        RenderOreAtlasMarkers(draw_list, cx, cy, viewDim);
         RenderSeedMapLegend(viewDim);
 
         float px = cx + MapRenderState::bigMapOffsetX;
@@ -10262,10 +10350,25 @@ namespace DX11Hook {
         static float rcWorldZ = 0.0f;
         static int   rcWorldY = 64;
         static bool  rcIsExplored = false;
+        // What the menu was opened on: a confirmed ore, else a structure icon, else the ground.
+        static std::optional<HoveredOre> rcOre;
+        static std::optional<ChiyanMap::WorldGen::SeedMapMarker> rcStructure;
+        static std::string rcBiomeName;
 
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !MapRenderState::showExportPNGScreen && !MapRenderState::bigMapHideUI && !triggerWpMenu && !triggerDeathMenu && !triggerEntityMenu) {
+            rcOre       = g_hoveredOre;
+            rcStructure = rcOre ? std::nullopt : g_hoveredSeedMarker;
+            rcBiomeName = MapRenderState::hoverBiomeHasValidResult ? MapRenderState::hoverBiomeTranslatedName : std::string();
             rcWorldX = hoverWx;
             rcWorldZ = hoverWz;
+            if (rcOre) {
+                rcWorldX = static_cast<float>(rcOre->x) + 0.5f;
+                rcWorldZ = static_cast<float>(rcOre->z) + 0.5f;
+            } else if (rcStructure) {
+                const auto block = rcStructure->Block();
+                rcWorldX = static_cast<float>(block.x) + 0.5f;
+                rcWorldZ = static_cast<float>(block.z) + 0.5f;
+            }
             int bx = (int)std::floor(rcWorldX);
             int bz = (int)std::floor(rcWorldZ);
 
@@ -10283,7 +10386,7 @@ namespace DX11Hook {
                     by = (int)cachedY + 1;
                     rcIsExplored = true;
                 } else {
-                    by = 64; // 下界未探索或未知高度显示默认 64
+                    by = (int)std::floor(g_playerY); // unknown height: the player's Y
                     rcIsExplored = false;
                 }
             } else {
@@ -10310,11 +10413,15 @@ namespace DX11Hook {
                     if (by < 63) by = 63;
                 }
                 if (by >= 320 || by < -64) {
-                    by = 64;
+                    by = (int)std::floor(g_playerY); // not loaded: the player's Y
                     rcIsExplored = false;
                 }
             }
             rcWorldY = by;
+            if (rcOre) {
+                rcWorldY = rcOre->y; // the ore block itself
+                rcIsExplored = true;
+            }
             ImGui::OpenPopup("BigMapContextMenu");
         }
 
@@ -10329,6 +10436,21 @@ namespace DX11Hook {
             ImGui::SetCursorPosX((ImGui::GetWindowWidth() - titleSize.x) * 0.5f);
             ImGui::Text("%s", LanguageManager::GetText("CONTEXT_TITLE"));
             ImGui::Separator();
+
+            // The marker the menu was opened on, and the waypoint name it gives.
+            std::string markerName;
+            if (rcOre) {
+                markerName = LanguageManager::GetText(OreAtlasManager::OreTextKey(rcOre->ore));
+            } else if (rcStructure) {
+                char predicted[160];
+                snprintf(predicted, sizeof(predicted), LanguageManager::GetText("SEED_MAP_PREDICTED_NAME"),
+                         SeedMapLayerText(rcStructure->Layer()));
+                markerName = predicted;
+            }
+            if (!markerName.empty()) {
+                ImGui::SetCursorPosX((ImGui::GetWindowWidth() - ImGui::CalcTextSize(markerName.c_str()).x) * 0.5f);
+                ImGui::Text("%s", markerName.c_str());
+            }
 
             char chunkBuf[64]; snprintf(chunkBuf, sizeof(chunkBuf), LanguageManager::GetText("CHUNK_POS"), bx >> 4, bz >> 4);
             ImGui::SetCursorPosX((ImGui::GetWindowWidth() - ImGui::CalcTextSize(chunkBuf).x) * 0.5f);
@@ -10357,7 +10479,30 @@ namespace DX11Hook {
             
             ImGui::Separator();
             
-            if (viewDim == 1 && MapRenderState::preferOverworldWaypoints) {
+            if (rcOre || rcStructure) {
+                // A marker: its own coordinates in its own dimension, named and colored by its type.
+                if (ImGui::Selectable(LanguageManager::GetText("CREATE_WAYPOINT"))) {
+                    MapRenderState::addWaypointX = bx;
+                    MapRenderState::addWaypointY = by;
+                    MapRenderState::addWaypointZ = bz;
+                    MapRenderState::addWaypointDim = viewDim;
+                    MapRenderState::addWaypointIsCave = (viewDim == 0) ? (rcOre ? 1 : 0) : -1;
+                    MapRenderState::addWaypointName = markerName;
+                    if (rcOre) {
+                        const auto rgb = OreAtlasManager::OreColor(rcOre->ore);
+                        for (int i = 0; i < 3; ++i) MapRenderState::addWaypointColor[i] = rgb[static_cast<std::size_t>(i)] / 255.0f;
+                    } else {
+                        const ImVec4 color = SeedMapMarkerColorFloat(rcStructure->Layer());
+                        MapRenderState::addWaypointColor[0] = color.x;
+                        MapRenderState::addWaypointColor[1] = color.y;
+                        MapRenderState::addWaypointColor[2] = color.z;
+                    }
+                    MapRenderState::addWaypointHasColor = true;
+                    MapRenderState::triggerAddWaypoint = true;
+                    MapRenderState::addWaypointFromBigMap = true;
+                    MapRenderState::showWaypointUI = true;
+                }
+            } else if (viewDim == 1 && MapRenderState::preferOverworldWaypoints) {
                 if (ImGui::Selectable(LanguageManager::GetText("CREATE_OVERWORLD_WAYPOINT"))) {
                     MapRenderState::addWaypointX = bx * 8;
                     MapRenderState::addWaypointY = (by >= 33 && by <= 100) ? by : 64;
@@ -10369,6 +10514,7 @@ namespace DX11Hook {
                     MapRenderState::showWaypointUI = true;
                 }
                 if (ImGui::Selectable(LanguageManager::GetText("CREATE_NETHER_WAYPOINT"))) {
+                    MapRenderState::addWaypointName = rcBiomeName;
                     MapRenderState::addWaypointX = bx;
                     MapRenderState::addWaypointY = (by >= 33 && by <= 100) ? by : 64;
                     MapRenderState::addWaypointZ = bz;
@@ -10380,6 +10526,7 @@ namespace DX11Hook {
                 }
             } else {
                 if (ImGui::Selectable(LanguageManager::GetText("CREATE_WAYPOINT"))) {
+                    MapRenderState::addWaypointName = rcBiomeName; // ground: named after the biome under the cursor
                     MapRenderState::addWaypointX = bx;
                     MapRenderState::addWaypointY = (viewDim == 1) ? ((by >= 33 && by <= 100) ? by : 64) : by;
                     MapRenderState::addWaypointZ = bz;
@@ -12871,6 +13018,15 @@ namespace DX11Hook {
                     MapRenderState::addWaypointX = -999999;
                     MapRenderState::addWaypointY = -999999;
                     MapRenderState::addWaypointZ = -999999;
+
+                    if (!MapRenderState::addWaypointName.empty()) {
+                        snprintf(nameBuf, sizeof(nameBuf), "%s", MapRenderState::addWaypointName.c_str());
+                        MapRenderState::addWaypointName.clear();
+                    }
+                    if (MapRenderState::addWaypointHasColor) {
+                        for (int i = 0; i < 3; ++i) col[i] = MapRenderState::addWaypointColor[i];
+                        MapRenderState::addWaypointHasColor = false;
+                    }
 
                     rgb[0] = (int)(col[0] * 255.0f);
                     rgb[1] = (int)(col[1] * 255.0f);

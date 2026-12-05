@@ -18,6 +18,9 @@
 #include "ll/api/io/FileUtils.h"
 #include "ll/api/data/Version.h"
 #include "ll/api/event/EventBus.h"
+#include "ll/api/event/world/BlockChangedEvent.h"
+#include "mc/world/level/dimension/DimensionType.h"
+#include "state/OreAtlasManager.h"
 #include "ll/api/event/input/MouseInputEvent.h"
 #include <windows.h>
 #include <chrono>
@@ -138,6 +141,7 @@ void InstallExitProcessGuard() {
 } // namespace
 
 ll::event::ListenerPtr g_mouseListener = nullptr;
+ll::event::ListenerPtr g_oreBlockListener = nullptr;
 
 float g_playerX       = 0.0f;
 float g_playerY       = 0.0f;
@@ -271,6 +275,19 @@ bool ChiyanMap::enable() {
         }
     );
 
+    // [Ore Atlas] Keep scanned chunks exact when an ore is mined or placed. Every block
+    // source reports here (in singleplayer the server's too); the update is idempotent.
+    g_oreBlockListener = ll::event::EventBus::getInstance().emplaceListener<ll::event::world::BlockChangedEvent>(
+        [](ll::event::world::BlockChangedEvent& ev) {
+            if (MapRenderState::g_isShuttingDown.load() || ev.layer() != 0 || !OreAtlasManager::IsEnabled()) return;
+            auto before = OreAtlasManager::OreFromName(ev.previousBlock().getTypeName());
+            auto after  = OreAtlasManager::OreFromName(ev.newBlock().getTypeName());
+            if (!before && !after) return;
+            auto const& pos = ev.pos();
+            OreAtlasManager::OnBlockChanged(static_cast<int>(ev.blockSource().getDimensionId()), pos.x, pos.y, pos.z, after);
+        }
+    );
+
     // arke.dll 在 load 阶段就已加载，此处可稳定检测到共载场景。
     InstallExitProcessGuard();
     return true;
@@ -300,6 +317,10 @@ bool ChiyanMap::disable() {
     if (g_mouseListener) {
         ll::event::EventBus::getInstance().removeListener(g_mouseListener);
         g_mouseListener = nullptr;
+    }
+    if (g_oreBlockListener) {
+        ll::event::EventBus::getInstance().removeListener(g_oreBlockListener);
+        g_oreBlockListener = nullptr;
     }
     g_hasPlayer = false;
     g_localPlayer = nullptr;

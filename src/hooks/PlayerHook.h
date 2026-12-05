@@ -84,6 +84,7 @@ using ChiyanMapMaterialType = ::SharedTypes::v1_26_20::MaterialType;
 #include "state/MapCacheManager.h"
 #include "state/LanguageManager.h"
 #include "state/SeedMapManager.h"
+#include "state/OreAtlasManager.h"
 #include "state/AnarchyManager.h"
 #include "mod/ChiyanMap.h"
 #include <mc/world/level/LevelSeed64.h>
@@ -2077,6 +2078,70 @@ inline bool IsChunkHorizontalSurfaceReady(BlockSource& region, int chunkStartX, 
     return true;
 }
 
+// [Ore Atlas] Confirmed ores: a time-sliced scan of loaded chunks around the player,
+// nearest first, one 16x16 layer per step. A chunk is scanned once; block changes then keep
+// it exact (OreAtlasManager::OnBlockChanged), and leaving the radius drops it, so a chunk
+// that loads again is scanned again. Client thread only, like the map scan.
+inline void TickOreScan(BlockSource& region) {
+    struct Pending {
+        bool active = false;
+        int  dim = 0, cx = 0, cz = 0, y = 0;
+        std::uint64_t generation = 0;
+        std::vector<OreAtlasManager::Hit> hits;
+    };
+    static Pending cur;
+    const auto settings    = OreAtlasManager::GetSettings();
+    const int  dim         = MapRenderState::currentDimensionId;
+    const int  chunkRadius = (settings.radius + 15) / 16;
+    const int  pcx = g_playerBlockX >> 4, pcz = g_playerBlockZ >> 4;
+    OreAtlasManager::RetainAround(dim, pcx, pcz, chunkRadius);
+    const auto generation = OreAtlasManager::Generation();
+    if (cur.active && (cur.dim != dim || cur.generation != generation
+                       || std::max(std::abs(cur.cx - pcx), std::abs(cur.cz - pcz)) > chunkRadius)) {
+        cur.active = false;
+    }
+    const int floorY = dim == 0 ? -64 : 0, ceilY = dim == 0 ? 319 : dim == 1 ? 127 : 255;
+    const int minY = std::max(settings.minY, floorY), maxY = std::min(settings.maxY, ceilY);
+    if (minY > maxY) return;
+    // About half a millisecond of the client thread per frame.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(500);
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (!cur.active) {
+            bool found = false;
+            for (int ring = 0; ring <= chunkRadius && !found; ++ring) {
+                for (int dx = -ring; dx <= ring && !found; ++dx) {
+                    for (int dz = -ring; dz <= ring && !found; ++dz) {
+                        if (std::max(std::abs(dx), std::abs(dz)) != ring) continue;
+                        const int cx = pcx + dx, cz = pcz + dz;
+                        if (OreAtlasManager::HasChunk(dim, cx, cz)) continue;
+                        if (!IsChunkHorizontalSurfaceReady(region, cx << 4, cz << 4, (int)g_playerY)) continue;
+                        cur   = Pending{true, dim, cx, cz, minY, generation, {}};
+                        found = true;
+                    }
+                }
+            }
+            if (!found) return;
+        }
+        try {
+            for (int bz = 0; bz < 16; ++bz) {
+                for (int bx = 0; bx < 16; ++bx) {
+                    const int x = (cur.cx << 4) + bx, z = (cur.cz << 4) + bz;
+                    Block const& block = region.getBlock(BlockPos(x, cur.y, z));
+                    if (auto ore = OreAtlasManager::OreFromName(block.getTypeName())) cur.hits.push_back({x, cur.y, z, *ore});
+                }
+            }
+        } catch (...) {
+            // A partly loaded chunk (null subchunk, see SafeGetBlockName): scan it again later.
+            cur.active = false;
+            return;
+        }
+        if (++cur.y > maxY) {
+            OreAtlasManager::PutChunk(dim, cur.cx, cur.cz, std::move(cur.hits));
+            cur.active = false;
+        }
+    }
+}
+
 // [辅助] 判断方块名是否为岩浆（熔岩流体或岩浆方块）
 inline bool IsLavaBlockName(std::string const& name) noexcept {
     return name.find("lava") != std::string::npos;
@@ -3805,6 +3870,7 @@ LL_TYPE_INSTANCE_HOOK(
                 if (MapRenderState::currentWorldId != finalWorldId || MapRenderState::currentDimensionId != dimId) {
                     // 维度/世界切换：立即中止当前扫描并清除待写缓存，绝不允许旧维度残留数据写入新维度缓存
                     AbortActiveScanAndPendingWrites();
+                    OreAtlasManager::Clear(); // another world or dimension: scan its chunks afresh
 
                     if (MapRenderState::currentWorldId != finalWorldId) {
                         MapRenderState::ResetDimCameraStates();
@@ -4992,6 +5058,13 @@ LL_TYPE_INSTANCE_HOOK(
             } catch (...) {}
         }
 
+        // [Ore Atlas] Confirmed ores from loaded chunks, scanned in small time slices.
+        if (OreAtlasManager::IsEnabled()) {
+            try {
+                if (BlockSource* oreRegion = this->getRegion()) TickOreScan(*oreRegion);
+            } catch (...) {}
+        }
+
         static int entityDelay = 0;
         if (++entityDelay >= 4) { // 提高刷新率至约 5Hz (原60为3秒/次，移动严重跳变)，近乎零开销实现丝滑雷达
             entityDelay = 0;
@@ -5095,6 +5168,7 @@ LL_TYPE_INSTANCE_HOOK(
         MapRenderState::showSeedMap = false;
         SeedMapManager::ClearWorldContext();
         AbortActiveScanAndPendingWrites();
+        OreAtlasManager::Clear();
         MapRenderState::currentDimensionId = -999;
         MapRenderState::currentWorldId.clear();
         MapRenderState::ResetDimCameraStates();

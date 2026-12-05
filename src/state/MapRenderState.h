@@ -540,6 +540,10 @@ namespace MapRenderState {
     inline int addWaypointZ = -999999;
     inline int addWaypointDim = -1; // -1=当前维度, 0=主世界, 1=下界, 2=末地
     inline int addWaypointIsCave = -1; // -1=自动, 0=地表, 1=洞穴
+    // Name and color the new-waypoint dialog starts with (a marker's type); empty / false = the dialog's own.
+    inline std::string addWaypointName;
+    inline bool addWaypointHasColor = false;
+    inline float addWaypointColor[3] = {1.0f, 1.0f, 1.0f};
 
     // [新增] 原生瞬间传送信号器
     inline std::atomic<bool> triggerTeleport{false};

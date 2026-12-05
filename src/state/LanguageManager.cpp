@@ -1,6 +1,7 @@
 #include "state/LanguageManager.h"
 #include "state/MapRenderState.h"
 #include "state/SeedMapManager.h"
+#include "state/OreAtlasManager.h"
 #include "state/WaypointManager.h"
 #include "state/SpecialGridManager.h"
 #include "state/DatabaseManager.h"
@@ -45,6 +46,24 @@ namespace LanguageManager {
     };
 
     static const BuiltinTranslationRow g_builtinTranslationRows[] = {
+        // Ore Atlas: Chinese and English; the other languages show the English text.
+        {"ORE_ATLAS_TITLE", "矿石图集（已确认）", "礦石圖集（已確認）", "Ore Atlas (confirmed ores)", "Ore Atlas (confirmed ores)", "Ore Atlas (confirmed ores)", "Ore Atlas (confirmed ores)", "Ore Atlas (confirmed ores)", "Ore Atlas (confirmed ores)", "Ore Atlas (confirmed ores)", "Ore Atlas (confirmed ores)", "Ore Atlas (confirmed ores)", "Ore Atlas (confirmed ores)", "Ore Atlas (confirmed ores)", "Ore Atlas (confirmed ores)", "Ore Atlas (confirmed ores)", "Ore Atlas (confirmed ores)"},
+        {"ORE_ATLAS_HELP", "只显示客户端已收到的区块中的真实矿石方块。无法从种子预测基岩版矿石。开启反矿透的服务器会隐藏或伪造矿石。", "只顯示客戶端已收到的區塊中的真實礦石方塊。無法從種子預測基岩版礦石。開啟反礦透的伺服器會隱藏或偽造礦石。", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores.", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores.", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores.", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores.", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores.", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores.", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores.", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores.", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores.", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores.", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores.", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores.", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores.", "Only real ore blocks from chunks your game has received. Bedrock ores cannot be predicted from the seed. Servers with anti-xray hide or fake ores."},
+        {"ORE_ATLAS_SHOW", "在地图上显示矿石", "在地圖上顯示礦石", "Show ores on the map", "Show ores on the map", "Show ores on the map", "Show ores on the map", "Show ores on the map", "Show ores on the map", "Show ores on the map", "Show ores on the map", "Show ores on the map", "Show ores on the map", "Show ores on the map", "Show ores on the map", "Show ores on the map", "Show ores on the map"},
+        {"ORE_ATLAS_RADIUS", "扫描半径（格）", "掃描半徑（格）", "Scan radius (blocks)", "Scan radius (blocks)", "Scan radius (blocks)", "Scan radius (blocks)", "Scan radius (blocks)", "Scan radius (blocks)", "Scan radius (blocks)", "Scan radius (blocks)", "Scan radius (blocks)", "Scan radius (blocks)", "Scan radius (blocks)", "Scan radius (blocks)", "Scan radius (blocks)", "Scan radius (blocks)"},
+        {"ORE_ATLAS_Y_RANGE", "Y 范围", "Y 範圍", "Y range", "Y range", "Y range", "Y range", "Y range", "Y range", "Y range", "Y range", "Y range", "Y range", "Y range", "Y range", "Y range", "Y range"},
+        {"ORE_ATLAS_COAL", "煤矿石", "煤礦", "Coal Ore", "Coal Ore", "Coal Ore", "Coal Ore", "Coal Ore", "Coal Ore", "Coal Ore", "Coal Ore", "Coal Ore", "Coal Ore", "Coal Ore", "Coal Ore", "Coal Ore", "Coal Ore"},
+        {"ORE_ATLAS_COPPER", "铜矿石", "銅礦", "Copper Ore", "Copper Ore", "Copper Ore", "Copper Ore", "Copper Ore", "Copper Ore", "Copper Ore", "Copper Ore", "Copper Ore", "Copper Ore", "Copper Ore", "Copper Ore", "Copper Ore", "Copper Ore"},
+        {"ORE_ATLAS_IRON", "铁矿石", "鐵礦", "Iron Ore", "Iron Ore", "Iron Ore", "Iron Ore", "Iron Ore", "Iron Ore", "Iron Ore", "Iron Ore", "Iron Ore", "Iron Ore", "Iron Ore", "Iron Ore", "Iron Ore", "Iron Ore"},
+        {"ORE_ATLAS_GOLD", "金矿石", "金礦", "Gold Ore", "Gold Ore", "Gold Ore", "Gold Ore", "Gold Ore", "Gold Ore", "Gold Ore", "Gold Ore", "Gold Ore", "Gold Ore", "Gold Ore", "Gold Ore", "Gold Ore", "Gold Ore"},
+        {"ORE_ATLAS_REDSTONE", "红石矿石", "紅石礦", "Redstone Ore", "Redstone Ore", "Redstone Ore", "Redstone Ore", "Redstone Ore", "Redstone Ore", "Redstone Ore", "Redstone Ore", "Redstone Ore", "Redstone Ore", "Redstone Ore", "Redstone Ore", "Redstone Ore", "Redstone Ore"},
+        {"ORE_ATLAS_LAPIS", "青金石矿石", "青金石礦", "Lapis Lazuli Ore", "Lapis Lazuli Ore", "Lapis Lazuli Ore", "Lapis Lazuli Ore", "Lapis Lazuli Ore", "Lapis Lazuli Ore", "Lapis Lazuli Ore", "Lapis Lazuli Ore", "Lapis Lazuli Ore", "Lapis Lazuli Ore", "Lapis Lazuli Ore", "Lapis Lazuli Ore", "Lapis Lazuli Ore", "Lapis Lazuli Ore"},
+        {"ORE_ATLAS_DIAMOND", "钻石矿石", "鑽石礦", "Diamond Ore", "Diamond Ore", "Diamond Ore", "Diamond Ore", "Diamond Ore", "Diamond Ore", "Diamond Ore", "Diamond Ore", "Diamond Ore", "Diamond Ore", "Diamond Ore", "Diamond Ore", "Diamond Ore", "Diamond Ore"},
+        {"ORE_ATLAS_EMERALD", "绿宝石矿石", "綠寶石礦", "Emerald Ore", "Emerald Ore", "Emerald Ore", "Emerald Ore", "Emerald Ore", "Emerald Ore", "Emerald Ore", "Emerald Ore", "Emerald Ore", "Emerald Ore", "Emerald Ore", "Emerald Ore", "Emerald Ore", "Emerald Ore"},
+        {"ORE_ATLAS_QUARTZ", "下界石英矿石", "地獄石英礦", "Nether Quartz Ore", "Nether Quartz Ore", "Nether Quartz Ore", "Nether Quartz Ore", "Nether Quartz Ore", "Nether Quartz Ore", "Nether Quartz Ore", "Nether Quartz Ore", "Nether Quartz Ore", "Nether Quartz Ore", "Nether Quartz Ore", "Nether Quartz Ore", "Nether Quartz Ore", "Nether Quartz Ore"},
+        {"ORE_ATLAS_NETHER_GOLD", "下界金矿石", "地獄金礦", "Nether Gold Ore", "Nether Gold Ore", "Nether Gold Ore", "Nether Gold Ore", "Nether Gold Ore", "Nether Gold Ore", "Nether Gold Ore", "Nether Gold Ore", "Nether Gold Ore", "Nether Gold Ore", "Nether Gold Ore", "Nether Gold Ore", "Nether Gold Ore", "Nether Gold Ore"},
+        {"ORE_ATLAS_ANCIENT_DEBRIS", "远古残骸", "遠古遺骸", "Ancient Debris", "Ancient Debris", "Ancient Debris", "Ancient Debris", "Ancient Debris", "Ancient Debris", "Ancient Debris", "Ancient Debris", "Ancient Debris", "Ancient Debris", "Ancient Debris", "Ancient Debris", "Ancient Debris", "Ancient Debris"},
+        {"SEED_MAP_PREDICTED_NAME", "%s（预测）", "%s（預測）", "%s (predicted)", "%s (predicted)", "%s (predicted)", "%s (predicted)", "%s (predicted)", "%s (predicted)", "%s (predicted)", "%s (predicted)", "%s (predicted)", "%s (predicted)", "%s (predicted)", "%s (predicted)", "%s (predicted)", "%s (predicted)"},
         {"BIGMAP_TITLE", "赤焰全局大地图 | 缩放: %.2fx", "赤焰全局地圖 | 縮放: %.2fx", "Chiyan Big Map | Zoom: %.2fx", "Chiyan Weltkarte | Zoom: %.2fx", "Mapa grande de Chiyan | Zoom: %.2fx", "Carte globale de Chiyan | Zoom : %.2fx", "Peta Besar Chiyan | Zoom: %.2fx", "Mappa globale di Chiyan | Zoom: %.2fx", "赤焰全体マップ | ズーム: %.2fx", "지연 전체 지도 | 배슨: %.2fx", "Mapa Geral de Chiyan | Zoom: %.2fx", "Большая карта Chiyan | Масштаб: %.2fx", "แผนที่โลก Chiyan | ซูม: %.2fx", "Chiyan Genel Haritasi | Yakinlastirma: %.2fx", "Велика карта Chiyan | Масштаб: %.2fx", "Bản đồ lớn Chiyan | Thu phóng: %.2fx"},
         {"BIGMAP_HELP", "[拖拽] 平移    [滚轮] 缩放    [Esc] 关闭地图", "[拖拽] 平移    [滾輪] 縮放    [Esc] 關閉地圖", "[Drag] Pan    [Scroll] Zoom    [Esc] Close Map", "[Ziehen] Verschieben    [Mausrad] Zoom    [Esc] Karte schließen", "[Arrastrar] Desplazar    [Rueda] Zoom    [Esc] Cerrar mapa", "[Glisser] Panoramique    [Molette] Zoom    [Esc] Fermer la carte", "[Seret] Geser    [Gulir] Zoom    [Esc] Tutup Peta", "[Trascina] Pan    [Scorri] Zoom    [Esc] Chiudi mappa", "[ドラッグ] スクロール    [ホイール] ズーム    [Esc] マップを閉じる", "[드래그] 이동    [스크롤] 확대/축소    [Esc] 지도 닫기", "[Arrastar] Mover    [Scroll] Zoom    [Esc] Fechar Mapa", "[Перетягивание] Сдвиг    [Прокрутка] Масштаб    [Esc] Закрыть карту", "[ลาก] เลื่อน    [สกิล] ซูม    [Esc] ปิดแผนที่", "[Surukle] Kaydir    [Tekerlek] Yakinlastir    [Esc] Haritayi Kapat", "[Перетягування] Зсув    [Прокрутка] Масштаб    [Esc] Закрити карту", "[Kéo] Di chuyển    [Cuộn] Thu phóng    [Esc] Đóng bản đồ"},
         {"CURSOR_POS", "光标位置: X: %d  Z: %d", "游標位置: X: %d  Z: %d", "Cursor: X: %d  Z: %d", "Cursor: X: %d  Z: %d", "Cursor: X: %d  Z: %d", "Curseur : X: %d  Z: %d", "Kursor: X: %d  Z: %d", "Cursore: X: %d  Z: %d", "カーソル位置: X: %d  Z: %d", "커서 위치: X: %d  Z: %d", "Cursor: X: %d  Z: %d", "Курсор: X: %d  Z: %d", "ตำแหน่งเป้าเล็ง: X: %d  Z: %d", "Imlec: X: %d  Z: %d", "Курсор: X: %d  Z: %d", "Con trỏ: X: %d  Z: %d"},
@@ -1741,6 +1760,22 @@ namespace LanguageManager {
                     SeedMapManager::SetSettings(seedMapSettings);
                 }
 
+                if (j.contains("oreAtlas") && j["oreAtlas"].is_object()) {
+                    const auto& oreAtlas = j["oreAtlas"];
+                    auto oreSettings = OreAtlasManager::GetSettings();
+                    oreSettings.enabled = oreAtlas.value("enabled", oreSettings.enabled);
+                    oreSettings.radius  = oreAtlas.value("radius", oreSettings.radius);
+                    oreSettings.minY    = oreAtlas.value("minY", oreSettings.minY);
+                    oreSettings.maxY    = oreAtlas.value("maxY", oreSettings.maxY);
+                    if (oreAtlas.contains("ores") && oreAtlas["ores"].is_array()) {
+                        const auto& ores = oreAtlas["ores"];
+                        for (std::size_t index = 0; index < std::min(ores.size(), oreSettings.ores.size()); ++index) {
+                            if (ores[index].is_boolean()) oreSettings.ores[index] = ores[index].get<bool>();
+                        }
+                    }
+                    OreAtlasManager::SetSettings(oreSettings);
+                }
+
                 if (j.contains("manualSeeds") && j["manualSeeds"].is_object()) {
                     std::unordered_map<std::string, std::uint64_t> manualSeeds;
                     for (auto& [wId, val] : j["manualSeeds"].items()) {
@@ -1967,6 +2002,17 @@ namespace LanguageManager {
             {"manualCenterZ", seedMapSettings.manualCenterZ},
             {"manualRadius", seedMapSettings.manualRadius},
             {"enabledLayers", std::move(seedMapLayers)}
+        };
+
+        const auto oreSettings = OreAtlasManager::GetSettings();
+        json oreFilters = json::array();
+        for (bool shown : oreSettings.ores) oreFilters.push_back(shown);
+        j["oreAtlas"] = {
+            {"enabled", oreSettings.enabled},
+            {"radius", oreSettings.radius},
+            {"minY", oreSettings.minY},
+            {"maxY", oreSettings.maxY},
+            {"ores", std::move(oreFilters)}
         };
 
         json manualSeedsJson = json::object();

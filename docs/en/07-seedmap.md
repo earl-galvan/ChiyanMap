@@ -52,6 +52,27 @@ An essential tool for engineering automated slime farms:
 - The Seed Map can compute landmass contours, ocean boundaries, and mountain elevations across tens of thousands of unvisited blocks using biome noise sampling.
 - Whether searching for rare Mushroom Fields, Deep Dark caverns, or Pale Gardens, you can simply pan and zoom the World Map to scout ahead without mindless running.
 
+## 5. Ore Atlas (Confirmed Ores)
+
+Turn on **Show ores on the map** under **Ore Atlas** at the bottom of the Seed Map panel.
+
+- **Confirmed only**: markers are real ore blocks read from chunks your game has received, around you within the **Scan radius** and **Y range**. Chunks are scanned once, a few at a time, and kept exact as ores are mined or placed; walking out of range drops them, and they are scanned again when they load.
+- **No predicted ores**: Bedrock places ores while it decorates a chunk, after terrain generation, and no verified seed-only model exists, so the catalog keeps *Overworld Ores* and *Nether Ores* unavailable.
+- **Filters**: one switch per ore (coal, copper, iron, gold, redstone, lapis, diamond, emerald, Nether quartz, Nether gold, ancient debris); deepslate and lit redstone variants count as their ore.
+- **Servers**: works without any server plugin, on Realms too. Servers with anti-xray (for example Paper's, also behind Geyser) send hidden or fake ores, so markers there can be missing or wrong.
+
+## 6. Right-Click → Create Waypoint
+
+Right-click the World Map and choose **Create Waypoint**. The waypoint dialog opens filled in, and you can edit the name and color before saving:
+
+| Under the cursor | Coordinates | Default name and color |
+| :--- | :--- | :--- |
+| Confirmed ore | The ore block's exact X / Y / Z | The ore's name and color |
+| Structure icon | The predicted structure position (Y: loaded surface height, otherwise yours) | "*Structure* (predicted)" in the structure's color |
+| Anything else | X / Z under the cursor; Y is the loaded surface height, otherwise yours | The biome under the cursor, when known |
+
+Structures marked *Cubiomes 26.51 prediction* are not yet checked against the game; compare them with `/locate` before relying on them.
+
 ---
 
 [← Previous Chapter: 06 - World Map Freehand Drawing & Annotations](./06-drawing-annotations.md) | [Next Chapter: 08 - Hotkeys, Settings & Performance Tuning →](./08-settings-and-hotkeys.md)
